@@ -1,0 +1,95 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: reels-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-adminpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-reels_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - reels-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-admin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: reels-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - reels-network
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: reels-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-reels_db}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-admin}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-adminpassword}
+      - OLLAMA_HOST=http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./scripts:/scripts
+      - ./shared_media:/shared_media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - reels-network
+
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:latest
+    container_name: reels-postiz
+    restart: unless-stopped
+    ports:
+      - "4200:4200"
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-adminpassword}@postgres:5432/${POSTGRES_DB:-reels_db}
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET:-supersecretjwtkeychangeit}
+      - MAIN_URL=http://localhost:4200
+      - FRONTEND_URL=http://localhost:4200
+      - NEXT_PUBLIC_BACKEND_URL=http://localhost:4200/api
+      - IS_GENERAL=true
+    volumes:
+      - postiz_uploads:/uploads
+      - ./shared_media:/shared_media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - reels-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  n8n_data:
+  postiz_uploads:
+
+networks:
+  reels-network:
+    driver: bridge

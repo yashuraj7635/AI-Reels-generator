@@ -1,0 +1,20 @@
+# Secrets & Virtual Environments
+.env
+.env*.local
+.venv/
+venv/
+__pycache__/
+
+# Generated Media Folder
+shared_media/*
+!shared_media/.gitkeep
+
+# Video & Audio Files
+*.mp4
+*.mkv
+*.webm
+*.mp3
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
